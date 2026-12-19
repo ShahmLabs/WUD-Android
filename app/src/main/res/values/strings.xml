@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">WUD</string>
+    <string name="login_title">Sign in to WUD</string>
+    <string name="login_message">Connect to your WUD PC over Tailscale and enter the mobile access key shown on the PC.</string>
+    <string name="access_key">Mobile access key</string>
+    <string name="sign_in">Sign in</string>
+    <string name="invalid_key">Check the mobile access key and try again.</string>
+    <string name="saved_key_failed">The access key could not be saved or opened on this device.</string>
+    <string name="loading_title">Connecting to WUD</string>
+    <string name="loading_message">Checking for dashboard updates on your PC.</string>
+    <string name="failure_title">Couldn’t open WUD</string>
+    <string name="connection_error">Check that your PC is online and your phone is connected to Tailscale.</string>
+    <string name="account_error">Connect Tailscale with the same account as your WUD PC.</string>
+    <string name="retry">Try again</string>
+    <string name="change_key">Enter a different access key</string>
+    <string name="open_cached">Open cached dashboard</string>
+    <string name="cached_dashboard">Cached dashboard</string>
+    <string name="menu">Options</string>
+    <string name="reconnect">Reconnect and check for updates</string>
+    <string name="sign_out">Sign out</string>
+    <string name="alert_connection">WUD alert connection</string>
+    <string name="alert_connection_detail">Listening for status changes from your PC</string>
+    <string name="alert_channel">WUD status changes</string>
+    <string name="alert_title">WUD status changed</string>
+    <string name="start_alerts">Start background alerts</string>
+    <string name="stop_alerts">Stop background alerts</string>
+</resources>

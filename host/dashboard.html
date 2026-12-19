@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'">
+<title>WUD</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:800px;background:#101827;color:#eef4ff;font:15px system-ui;padding:12px 18px 40px;color-scheme:dark}
+header,summary,.actions,nav{display:flex;align-items:center;gap:10px}h1{font-size:26px;margin:0;flex:1}p{color:#a5b5cf;line-height:1.5;margin:5px 0 14px}
+button,input{font:inherit;color:inherit;border:0;background:#22324b;border-radius:10px;padding:12px}button{font-weight:600;min-height:44px}
+input{width:100%;margin-bottom:12px}nav{overflow:auto;gap:6px;padding-bottom:14px}nav button{white-space:nowrap;font-size:14px;padding:10px 13px}
+button[aria-pressed=true],.primary{background:#3477e6;color:white}button:disabled{opacity:.5}
+summary{padding:16px 0;cursor:pointer}summary::-webkit-details-marker{display:none}
+summary:after{content:'›';font-size:22px;color:#90a3bf}details[open] summary:after{transform:rotate(90deg)}
+details{border-top:1px solid #29364b}details[open]{padding-bottom:18px}.info{flex:1;min-width:0}strong,small{display:block;overflow-wrap:anywhere}strong{font-size:16px}
+small{margin-top:5px;color:#adbed6;font-size:13px}em{font-style:normal;font-size:13px;color:#7bdabd}.available{color:#99c5ff}.warning{color:#ffc17c}
+dl{margin:0 0 14px;display:grid;grid-template-columns:90px 1fr;gap:9px}dt{color:#a5b5cf}dd{margin:0;overflow-wrap:anywhere;font-size:14px}
+#notice{color:#ffc17c}#notice:empty{display:none}#feedback{color:#b7d8ff;overflow-wrap:anywhere}.actions{flex-wrap:wrap}
+</style>
+<header><h1>Containers</h1><button id="refresh">Refresh</button></header>
+<p id="summary">Loading WUD…</p>
+<p id="notice" role="alert"></p>
+<input type="search" id="search" aria-label="Search containers" placeholder="Search containers or images">
+<nav aria-label="Filter"></nav>
+<div id="feedback" role="status"></div>
+<main></main>
+<script>
+const el = selector => document.querySelector(selector);
+const create = (tag, text, style) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (style) node.className = style;
+    return node;
+};
+let rows = [], filter = 'All', online = false, pending = false, loading = false;
+const filters = {
+    All: () => true,
+    Updates: c => c.update,
+    Issues: c => c.error || c.status !== 'running'
+};
+function render() {
+    const expanded = new Set([...document.querySelectorAll('details[open]')].map(n => n.id));
+    el('nav').replaceChildren();
+    for (const [name, match] of Object.entries(filters)) {
+        const button = create('button', name + ' ' + rows.filter(match).length);
+        button.setAttribute('aria-pressed', String(name === filter));
+        button.onclick = () => {filter = name; render()};
+        el('nav').append(button);
+    }
+    const query = el('#search').value.toLowerCase().trim();
+    const main = el('main');
+    main.replaceChildren();
+    for (const c of rows.filter(filters[filter])) {
+        if (!(c.name + ' ' + c.image + ' ' + c.stack).toLowerCase().includes(query)) continue;
+        const item = document.createElement('details');
+        item.id = c.id;
+        item.open = expanded.has(c.id);
+        const title = document.createElement('summary');
+        const info = create('div', '', 'info');
+        info.append(create('strong', c.name), create('small', c.image));
+        const issue = c.error || c.status !== 'running';
+        const state = c.error ? 'Scan failed' : issue ? c.status : c.local ? 'Local build' : c.snoozed ? 'Snoozed' :
+            c.cooling ? 'Cooling down' : c.update ? 'Update' : 'Current';
+        title.append(info, create('em', state, issue ? 'warning' : c.update ? 'available' : ''));
+        const meta = document.createElement('dl');
+        for (const [key,value] of Object.entries({Current:c.current, Available:c.remote, Registry:c.registry, Stack:c.stack, Status:c.status, Trigger:c.trigger})) {
+            if (value) meta.append(create('dt',key), create('dd',value));
+        }
+        item.append(title,meta);
+        if (c.update && !c.trigger) item.append(create('p','Requires a dedicated update workflow.'));
+        const actions = document.createElement('div');
+        function action(label, verb) {
+            const b = create('button', label, verb === 'update' ? 'primary' : '');
+            b.disabled = pending || !online;
+            b.onclick = () => send(verb,c);
+            actions.append(b);
+        }
+        if (!c.local) action('Scan image','scan');
+        if (c.update && c.trigger && !c.cooling && !c.snoozed) action('Update','update');
+        item.append(actions);
+        main.append(item);
+    }
+    if (!main.children.length) main.append(create('p', rows.length ? 'No matching containers.' : 'No containers available.'));
+}
+async function send(verb,c) {
+    if (pending || !online) return;
+    if (verb === 'update' && !confirm('Update ' + c.name + ' and restart the service?')) return;
+    pending = true;
+    render();
+    try {
+        const result = await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({action:[verb,c.id,c.remote].join('|')})});
+        const data = await result.json();
+        el('#feedback').textContent = data.message;
+    } catch {el('#feedback').textContent = 'Request unconfirmed. Check WUD before retrying.'}
+    pending = false;
+    refresh();
+}
+async function refresh() {
+    if (loading) return;
+    loading = true;
+    el('#refresh').disabled = true;
+    try {
+        const response = await fetch('/api/status',{cache:'no-store'});
+        if (!response.ok) throw Error();
+        const status = await response.json();
+        if (!status.ready) throw Error();
+        rows = status.containers.sort((a,b) => Number(b.update)-Number(a.update));
+        online = true;
+        pending = Boolean(status.command?.pending);
+        el('#notice').textContent = '';
+        if (status.command?.message) el('#feedback').textContent = status.command.message;
+        const time = new Date().toLocaleTimeString();
+        el('#summary').textContent = 'Connected · ' + time;
+        try {localStorage.setItem('inventory', JSON.stringify({rows,time:new Date().toLocaleString()}))} catch {}
+    } catch {
+        online = false;
+        const snapshot = JSON.parse(localStorage.getItem('inventory') || 'null');
+        rows = snapshot?.rows || [];
+        el('#summary').textContent = snapshot ? 'Last seen ' + snapshot.time : 'Disconnected';
+        el('#notice').textContent = 'WUD is offline. Reconnect in Options to resume live checks.';
+    } finally {
+        el('#refresh').disabled = loading = false;
+        render();
+    }
+}
+el('#search').oninput = render;
+el('#refresh').onclick = refresh;
+refresh();
+setInterval(() => {if (!document.hidden) refresh()}, 12000);
+</script>
+</html>
