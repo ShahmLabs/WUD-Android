@@ -14,8 +14,7 @@
     <string name="retry">Try again</string>
     <string name="change_key">Enter a different access key</string>
     <string name="open_cached">Open cached dashboard</string>
-    <string name="cached_dashboard">Cached dashboard</string>
-    <string name="menu">Options</string>
+    <string name="close_app">Close WUD</string>
     <string name="reconnect">Reconnect and check for updates</string>
     <string name="sign_out">Sign out</string>
     <string name="alert_connection">WUD alert connection</string>

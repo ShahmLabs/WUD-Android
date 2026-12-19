@@ -11,7 +11,7 @@ if ($prior) {
     Stop-ScheduledTask -InputObject $prior
     Start-Sleep 2
 }
-Copy-Item "$PSScriptRoot\target\release\wud-mobile-host.exe","$PSScriptRoot\dashboard.html" -Destination $dir
+Copy-Item "$PSScriptRoot\target\release\wud-mobile-host.exe" -Destination $dir
 $action = New-ScheduledTaskAction -Execute $exe -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited

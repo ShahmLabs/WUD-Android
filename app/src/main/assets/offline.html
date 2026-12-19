@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
 <title>WUD</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;max-width:800px;background:#101827;color:#eef4ff;font:15px system-ui;padding:12px 18px 40px;color-scheme:dark}
@@ -17,7 +17,7 @@ small{margin-top:5px;color:#adbed6;font-size:13px}em{font-style:normal;font-size
 dl{margin:0 0 14px;display:grid;grid-template-columns:90px 1fr;gap:9px}dt{color:#a5b5cf}dd{margin:0;overflow-wrap:anywhere;font-size:14px}
 #notice{color:#ffc17c}#notice:empty{display:none}#feedback{color:#b7d8ff;overflow-wrap:anywhere}.actions{flex-wrap:wrap}
 </style>
-<header><h1>Containers</h1><button id="refresh">Refresh</button></header>
+<header><h1>Containers</h1></header>
 <p id="summary">Loading WUD…</p>
 <p id="notice" role="alert"></p>
 <input type="search" id="search" aria-label="Search containers" placeholder="Search containers or images">
@@ -32,7 +32,8 @@ const create = (tag, text, style) => {
     if (style) node.className = style;
     return node;
 };
-let rows = [], filter = 'All', online = false, pending = false, loading = false;
+const rows = (__DATA__).containers;
+let filter = 'All';
 const filters = {
     All: () => true,
     Updates: c => c.update,
@@ -67,66 +68,12 @@ function render() {
             if (value) meta.append(create('dt',key), create('dd',value));
         }
         item.append(title,meta);
-        if (c.update && !c.trigger) item.append(create('p','Requires a dedicated update workflow.'));
-        const actions = document.createElement('div');
-        function action(label, verb) {
-            const b = create('button', label, verb === 'update' ? 'primary' : '');
-            b.disabled = pending || !online;
-            b.onclick = () => send(verb,c);
-            actions.append(b);
-        }
-        if (!c.local) action('Scan image','scan');
-        if (c.update && c.trigger && !c.cooling && !c.snoozed) action('Update','update');
-        item.append(actions);
         main.append(item);
     }
     if (!main.children.length) main.append(create('p', rows.length ? 'No matching containers.' : 'No containers available.'));
 }
-async function send(verb,c) {
-    if (pending || !online) return;
-    if (verb === 'update' && !confirm('Update ' + c.name + ' and restart the service?')) return;
-    pending = true;
-    render();
-    try {
-        const result = await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({action:[verb,c.id,c.remote].join('|')})});
-        const data = await result.json();
-        el('#feedback').textContent = data.message;
-    } catch {el('#feedback').textContent = 'Request unconfirmed. Check WUD before retrying.'}
-    pending = false;
-    refresh();
-}
-async function refresh() {
-    if (loading) return;
-    loading = true;
-    el('#refresh').disabled = true;
-    try {
-        const response = await fetch('/api/status',{cache:'no-store'});
-        if (!response.ok) throw Error();
-        const status = await response.json();
-        if (!status.ready) throw Error();
-        rows = status.containers.sort((a,b) => Number(b.update)-Number(a.update));
-        online = true;
-        pending = Boolean(status.command?.pending);
-        el('#notice').textContent = '';
-        if (status.command?.message) el('#feedback').textContent = status.command.message;
-        const time = new Date().toLocaleTimeString();
-        el('#summary').textContent = 'Connected · ' + time;
-        try {localStorage.setItem('inventory', JSON.stringify({rows,time:new Date().toLocaleString()}))} catch {}
-    } catch {
-        online = false;
-        const snapshot = JSON.parse(localStorage.getItem('inventory') || 'null');
-        rows = snapshot?.rows || [];
-        el('#summary').textContent = snapshot ? 'Last seen ' + snapshot.time : 'Disconnected';
-        el('#notice').textContent = 'WUD is offline. Reconnect in Options to resume live checks.';
-    } finally {
-        el('#refresh').disabled = loading = false;
-        render();
-    }
-}
+el('#summary').textContent = 'Offline · ' + new Date(__TIME__).toLocaleString();
 el('#search').oninput = render;
-el('#refresh').onclick = refresh;
-refresh();
-setInterval(() => {if (!document.hidden) refresh()}, 12000);
+render();
 </script>
 </html>

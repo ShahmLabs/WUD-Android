@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod web;
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -8,7 +9,7 @@ use std::error::Error;
 use std::fs;
 use std::io::{self, Read};
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -48,7 +49,7 @@ fn hidden_json(program: &str, args: &[&str], timeout: Duration) -> Result<Value,
 }
 
 struct Host {
-    directory: PathBuf,
+    client: ureq::Agent,
     origin: String,
     login: String,
     secret: String,
@@ -58,7 +59,7 @@ struct Host {
 }
 
 impl Host {
-    fn new(directory: PathBuf) -> Result<Self, Failure> {
+    fn new() -> Result<Self, Failure> {
         let tailnet = hidden_json(TAILSCALE, &["status", "--json"], Duration::from_secs(8))?;
         let user_id = tailnet["Self"]["UserID"]
             .as_u64()
@@ -87,7 +88,7 @@ impl Host {
         mac.update(b"wud-web-session");
         let session = format!("{:x}", mac.finalize().into_bytes());
         Ok(Self {
-            directory,
+            client: web::agent(),
             origin: format!("https://{}:9445", name.trim_end_matches('.')),
             login: login.to_owned(),
             secret: secret.to_owned(),
@@ -127,10 +128,7 @@ impl Host {
     fn queue(self: &Arc<Self>, action: String) -> (u16, Value) {
         let mut state = lock(&self.command);
         if state["pending"] == true {
-            return (
-                409,
-                json!({"message": "A WUD request is already pending."}),
-            );
+            return (409, json!({"message": "A WUD request is already pending."}));
         }
         let pending = json!({
             "pending": true, "message": "Waiting for WUD…"
@@ -271,7 +269,7 @@ fn handle(mut request: Request, host: &Arc<Host>) {
             );
         }
         (&Method::Get, "/" | "/api/frontend") => {
-            let Ok(page) = fs::read(host.directory.join("dashboard.html")) else {
+            let Ok(page) = web::index(&host.client) else {
                 reply(
                     request,
                     503,
@@ -300,7 +298,7 @@ fn handle(mut request: Request, host: &Arc<Host>) {
             status["command"] = lock(&host.command).clone();
             reply(request, 200, status);
         }
-        (&Method::Get, "/api/events") => {
+        (&Method::Get, "/api/events") if query.starts_with("after=") => {
             reply(
                 request,
                 200,
@@ -337,16 +335,16 @@ fn handle(mut request: Request, host: &Arc<Host>) {
                 reply(request, 400, json!({"message": "Unsupported WUD action."}));
             }
         }
-        _ => reply(request, 404, json!({})),
+        _ => web::forward(&host.client, request, &host.origin),
     }
 }
 
-fn run(directory: &Path) -> Result<(), Failure> {
+fn run() -> Result<(), Failure> {
     let port = match env::args().nth(1) {
         Some(port) => port.parse::<u16>()?,
         None => 28897,
     };
-    let host = Arc::new(Host::new(directory.to_path_buf())?);
+    let host = Arc::new(Host::new()?);
     let server = Arc::new(Server::http(("127.0.0.1", port))?);
     // Bound the number of concurrent requests, including long-polling phones.
     for _ in 0..7 {
@@ -371,7 +369,7 @@ fn main() -> std::process::ExitCode {
     let Some(directory) = executable.parent() else {
         return std::process::ExitCode::FAILURE;
     };
-    match run(directory) {
+    match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             let _ = fs::write(directory.join("wud-mobile-error.log"), format!("{error}\n"));

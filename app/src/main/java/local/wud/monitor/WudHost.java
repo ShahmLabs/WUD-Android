@@ -88,13 +88,50 @@ final class WudHost {
         throw new IOException("Dashboard changed during download");
     }
 
-    static String cachedHtml(Context context) {
-        byte[] data = readCache(cache(context));
-        return data == null ? null : new String(data, StandardCharsets.UTF_8);
+    private static AtomicFile snapshot(Context context) {
+        return new AtomicFile(new File(context.getFilesDir(), "last-inventory.json"));
     }
 
-    static void clearCache(Context context) {
+    static void saveSnapshot(Context context, String token) {
+        try {
+            byte[] body = read("/api/status", token, 10000, MAX_UI_BYTES);
+            if (!new JSONObject(new String(body, StandardCharsets.UTF_8)).optBoolean("ready")) return;
+            synchronized (WudHost.class) {
+                if (!cache(context).getBaseFile().exists()) return;
+                AtomicFile file = snapshot(context);
+                FileOutputStream out = file.startWrite();
+                try {
+                    out.write(body);
+                    file.finishWrite(out);
+                } catch (IOException e) {
+                    file.failWrite(out);
+                }
+            }
+        } catch (IOException | JSONException ignored) {
+            // Preserve the most recent successful inventory during a WUD outage.
+        }
+    }
+
+    static String cachedHtml(Context context) {
+        AtomicFile file = snapshot(context);
+        byte[] data = readCache(file);
+        if (data == null) return null;
+        try (InputStream in = context.getAssets().open("offline.html");
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] block = new byte[4096];
+            int count;
+            while ((count = in.read(block)) != -1) out.write(block, 0, count);
+            return out.toString("UTF-8")
+                    .replace("__TIME__", Long.toString(file.getBaseFile().lastModified()))
+                    .replace("__DATA__", new String(data, StandardCharsets.UTF_8).replace("<", "\\u003c"));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    static synchronized void clearCache(Context context) {
         cache(context).delete();
+        snapshot(context).delete();
     }
 
     static JSONObject json(String path, String token, int timeout) throws IOException, JSONException {

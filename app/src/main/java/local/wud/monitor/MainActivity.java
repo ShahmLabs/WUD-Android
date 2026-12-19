@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
@@ -36,7 +35,6 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ConnectionSettings settings;
     private LinearLayout root;
-    private Button menu;
     private WebView web;
     private String accessKey = "";
     private boolean saved;
@@ -57,6 +55,10 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
+        }
         try {
             accessKey = settings.token();
             saved = !accessKey.isEmpty();
@@ -101,7 +103,10 @@ public final class MainActivity extends Activity {
                                 accepted -> {
                                     if (isDestroyed()) return;
                                     connecting = false;
-                                    if (Boolean.TRUE.equals(accepted)) showDashboard(dashboard.html, true);
+                                    if (Boolean.TRUE.equals(accepted)) {
+                                        showDashboard(dashboard.html, true);
+                                        worker.execute(() -> WudHost.saveSnapshot(this, accessKey));
+                                    }
                                     else failure(R.string.connection_error);
                                 });
                     } catch (GeneralSecurityException e) {
@@ -174,15 +179,6 @@ public final class MainActivity extends Activity {
     private void showDashboard(String html, boolean online) {
         connected = online;
         reset();
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(16), 0, dp(12), 0);
-        TextView label = text(online ? R.string.app_name : R.string.cached_dashboard, 16, R.color.accent);
-        toolbar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        menu = button(R.string.menu);
-        menu.setOnClickListener(this::menu);
-        toolbar.addView(menu);
-        root.addView(toolbar);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.background));
         web.getSettings().setJavaScriptEnabled(true);
@@ -192,6 +188,11 @@ public final class MainActivity extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         web.setWebChromeClient(new WebChromeClient());
+        web.setOnLongClickListener(view -> {
+            if (web.getHitTestResult().getType() != WebView.HitTestResult.UNKNOWN_TYPE) return false;
+            menu(view);
+            return true;
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -204,18 +205,32 @@ public final class MainActivity extends Activity {
         web.loadDataWithBaseURL(WudHost.ORIGIN + "/", html, "text/html", "UTF-8", null);
     }
 
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        navigateBack();
+    }
+
+    private void navigateBack() {
+        if (web == null) finish();
+        else if (web.canGoBack()) web.goBack();
+        else menu(web);
+    }
+
     private void menu(View anchor) {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenu().add(0, 1, 0, R.string.reconnect);
         if (connected) popup.getMenu().add(0, 2, 1, R.string.start_alerts);
         popup.getMenu().add(0, 3, 2, R.string.stop_alerts);
         popup.getMenu().add(0, 4, 3, R.string.sign_out);
+        popup.getMenu().add(0, 5, 4, R.string.close_app);
         popup.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: connect(); break;
                 case 2: enableAlerts(); break;
                 case 3: stopService(new Intent(this, WudNotifications.class)); break;
                 case 4: signOut(); break;
+                case 5: finish(); break;
                 default: return false;
             }
             return true;
