@@ -22,7 +22,7 @@ type Failure = Box<dyn Error + Send + Sync>;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const DOCKER: &str = r"C:\Program Files\Docker\Docker\resources\bin\docker.exe";
 const TAILSCALE: &str = r"C:\Program Files\Tailscale\tailscale.exe";
-const QUERY: &str = include_str!("../query.cjs");
+const QUERY: &str = include_str!("../QueryContainers.cjs");
 fn hidden_json(program: &str, args: &[&str], timeout: Duration) -> Result<Value, Failure> {
     let mut process = Command::new(program)
         .args(args)

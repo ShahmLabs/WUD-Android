@@ -1,3 +1,22 @@
+/**
+ * Summary: Query WUD inventory or request a managed container action.
+ * Description: Validate the selected container and update before invoking WUD.
+ * Name: QueryContainers.cjs
+ * Component: WUD Mobile
+ * Maintainer: HomeLab
+ * Execution: Node.js inside WUD, embedded by the Rust host
+ * Trigger: Mobile status, scan or update request
+ * Parameters: Operation, container ID and expected remote value
+ * Dependencies: WUD local API and Node.js fetch
+ * Permissions: WUD API access inside the container
+ * Inputs: Host arguments and container authentication environment
+ * Outputs: JSON inventory or action result on stdout
+ * Logging: Only the result is written to stdout
+ * ExitCodes: 0 on success, 1 on error
+ * SideEffects: Can trigger a scan or managed update
+ * Recovery: Refresh inventory and check WUD history before retrying an action.
+ * Example: Request status through the mobile host.
+ */
 // Runs inside WUD. Keep Docker credentials, raw labels and trigger configuration on the PC.
 const [operation, id, expected] = process.argv.slice(1);
 const user = process.env.WUD_AUTH_ADMIN_USER;
