@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
+<title>WUD</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:800px;background:#101827;color:#eef4ff;font:15px system-ui;padding:12px 18px 40px;color-scheme:dark}
+header,summary,.actions,nav{display:flex;align-items:center;gap:10px}h1{font-size:26px;margin:0;flex:1}p{color:#a5b5cf;line-height:1.5;margin:5px 0 14px}
+button,input{font:inherit;color:inherit;border:0;background:#22324b;border-radius:10px;padding:12px}button{font-weight:600;min-height:44px}
+input{width:100%;margin-bottom:12px}nav{overflow:auto;gap:6px;padding-bottom:14px}nav button{white-space:nowrap;font-size:14px;padding:10px 13px}
+button[aria-pressed=true],.primary{background:#3477e6;color:white}button:disabled{opacity:.5}
+summary{padding:16px 0;cursor:pointer}summary::-webkit-details-marker{display:none}
+summary:after{content:'›';font-size:22px;color:#90a3bf}details[open] summary:after{transform:rotate(90deg)}
+details{border-top:1px solid #29364b}details[open]{padding-bottom:18px}.info{flex:1;min-width:0}strong,small{display:block;overflow-wrap:anywhere}strong{font-size:16px}
+small{margin-top:5px;color:#adbed6;font-size:13px}em{font-style:normal;font-size:13px;color:#7bdabd}.available{color:#99c5ff}.warning{color:#ffc17c}
+dl{margin:0 0 14px;display:grid;grid-template-columns:90px 1fr;gap:9px}dt{color:#a5b5cf}dd{margin:0;overflow-wrap:anywhere;font-size:14px}
+#notice{color:#ffc17c}#notice:empty{display:none}#feedback{color:#b7d8ff;overflow-wrap:anywhere}.actions{flex-wrap:wrap}
+</style>
+<header><h1>Containers</h1></header>
+<p id="summary">Loading WUD…</p>
+<p id="notice" role="alert"></p>
+<input type="search" id="search" aria-label="Search containers" placeholder="Search containers or images">
+<nav aria-label="Filter"></nav>
+<div id="feedback" role="status"></div>
+<main></main>
+<script>
+const el = selector => document.querySelector(selector);
+const create = (tag, text, style) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (style) node.className = style;
+    return node;
+};
+const rows = (__DATA__).containers;
+let filter = 'All';
+const filters = {
+    All: () => true,
+    Updates: c => c.update,
+    Issues: c => c.error || c.status !== 'running'
+};
+function render() {
+    const expanded = new Set([...document.querySelectorAll('details[open]')].map(n => n.id));
+    el('nav').replaceChildren();
+    for (const [name, match] of Object.entries(filters)) {
+        const button = create('button', name + ' ' + rows.filter(match).length);
+        button.setAttribute('aria-pressed', String(name === filter));
+        button.onclick = () => {filter = name; render()};
+        el('nav').append(button);
+    }
+    const query = el('#search').value.toLowerCase().trim();
+    const main = el('main');
+    main.replaceChildren();
+    for (const c of rows.filter(filters[filter])) {
+        if (!(c.name + ' ' + c.image + ' ' + c.stack).toLowerCase().includes(query)) continue;
+        const item = document.createElement('details');
+        item.id = c.id;
+        item.open = expanded.has(c.id);
+        const title = document.createElement('summary');
+        const info = create('div', '', 'info');
+        info.append(create('strong', c.name), create('small', c.image));
+        const issue = c.error || c.status !== 'running';
+        const state = c.error ? 'Scan failed' : issue ? c.status : c.local ? 'Local build' : c.snoozed ? 'Snoozed' :
+            c.cooling ? 'Cooling down' : c.update ? 'Update' : 'Current';
+        title.append(info, create('em', state, issue ? 'warning' : c.update ? 'available' : ''));
+        const meta = document.createElement('dl');
+        for (const [key,value] of Object.entries({Current:c.current, Available:c.remote, Registry:c.registry, Stack:c.stack, Status:c.status, Trigger:c.trigger})) {
+            if (value) meta.append(create('dt',key), create('dd',value));
+        }
+        item.append(title,meta);
+        main.append(item);
+    }
+    if (!main.children.length) main.append(create('p', rows.length ? 'No matching containers.' : 'No containers available.'));
+}
+el('#summary').textContent = 'Offline · ' + new Date(__TIME__).toLocaleString();
+el('#search').oninput = render;
+render();
+</script>
+</html>
