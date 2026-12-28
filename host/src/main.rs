@@ -54,7 +54,7 @@ struct Host {
     login: String,
     secret: String,
     session: String,
-    observation: Mutex<Option<(Instant, Value)>>,
+    observation: Mutex<Option<(Instant, Arc<Value>)>>,
     command: Mutex<Value>,
 }
 
@@ -111,17 +111,18 @@ impl Host {
         command.extend_from_slice(args);
         hidden_json(DOCKER, &command, Duration::from_secs(seconds))
     }
-    fn observe(&self) -> Value {
+    fn observe(&self) -> Arc<Value> {
         let mut cache = lock(&self.observation);
         if let Some((time, status)) = cache.as_ref()
             && time.elapsed() < Duration::from_secs(12)
         {
-            return status.clone();
+            return Arc::clone(status);
         }
         let result = self
             .query(&["status"], 10)
             .unwrap_or_else(|_| json!({"ready": false}));
-        *cache = Some((Instant::now(), result.clone()));
+        let result = Arc::new(result);
+        *cache = Some((Instant::now(), Arc::clone(&result)));
         result
     }
 
@@ -294,7 +295,7 @@ fn handle(mut request: Request, host: &Arc<Host>) {
             }
         }
         (&Method::Get, "/api/status") => {
-            let mut status = host.observe();
+            let mut status = host.observe().as_ref().clone();
             status["command"] = lock(&host.command).clone();
             reply(request, 200, status);
         }
