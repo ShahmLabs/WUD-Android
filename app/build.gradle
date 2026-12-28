@@ -2,11 +2,19 @@ plugins {
     id 'com.android.application' version '8.9.2'
 }
 
+def localSettings = new Properties()
+def settingsFile = rootProject.file('local.properties')
+if (settingsFile.exists()) settingsFile.withInputStream { localSettings.load(it) }
+
 android {
+    buildFeatures { buildConfig true }
     namespace 'local.wud.monitor'
     compileSdk 35
 
     defaultConfig {
+        def configuredHost = System.getenv('DASHBOARD_HOST') ?: localSettings.getProperty('DASHBOARD_HOST', 'pc.example.invalid')
+        if (!(configuredHost ==~ /[A-Za-z0-9.-]+/)) throw new GradleException('Invalid DASHBOARD_HOST')
+        buildConfigField 'String', 'DASHBOARD_HOST', '"' + configuredHost + '"'
         applicationId 'local.wud.monitor'
         minSdk 26
         targetSdk 35

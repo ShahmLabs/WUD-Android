@@ -197,7 +197,7 @@ public final class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                return !("https".equals(uri.getScheme()) && "pc.example.invalid".equals(uri.getHost())
+                return !("https".equals(uri.getScheme()) && BuildConfig.DASHBOARD_HOST.equalsIgnoreCase(uri.getHost())
                         && uri.getPort() == 9445);
             }
         });
