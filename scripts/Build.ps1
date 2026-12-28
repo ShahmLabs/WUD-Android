@@ -4,7 +4,7 @@ Build and verify the WUD Android release.
 .DESCRIPTION
 Run Gradle offline, lint the release and verify its signature before copying the APK.
 .EXAMPLE
-.\Build.ps1
+.\scripts\Build.ps1
 .NOTES
 Name: Build.ps1
 Component: WUD Mobile
@@ -26,7 +26,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\AWAC-Android-Dev\sdk"
 $dir = "$env:LOCALAPPDATA\WUD\Mobile"
 $secret = Get-Content "$dir\signing.dpapi" | ConvertTo-SecureString
 $env:WUD_SIGN_PASSWORD = [Net.NetworkCredential]::new('', $secret).Password
-Push-Location $PSScriptRoot
+Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     & .\gradlew.bat --offline :app:assembleRelease :app:lintRelease
     if ($LASTEXITCODE) { throw 'Android verification failed' }
